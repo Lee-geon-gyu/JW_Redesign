@@ -7,30 +7,35 @@ let pageLenis;
 
 // Reload immediately whenever the responsive viewport changes by at least 1px.
 // Section text and action reveal sequence ------------------------------ //
-function sectionAosSequence__init() {
+function sectionAosSequence__init(getHeroBottom) {
+  const enterCoverage = 0.7;
+  const exitCoverage = 0.15;
+  const main = document.querySelector("main");
   const groups = [];
+  let frame = 0;
   const definitions = [
     [
       "#jw-rd",
       [
-        [".rnd-section__intro h2 > span", 0, "up"],
-        [".rnd-card", 180, "fade"],
+        [".rnd-section__intro h2", 0, "up"],
+        [".rnd-card", 180, "up"],
       ],
+      getHeroBottom,
     ],
     [
       "#jw-research-fields",
       [
         [".pipeline-section__intro h2 > span", 0, "up"],
         [".pipeline-metrics", 140, "up"],
-        [".pipeline-all", 230, "fade"],
-        [".pipeline-card", 180, "fade"],
+        [".pipeline-all", 210, "fade"],
+        [".pipeline-card", 280, "up"],
       ],
     ],
     [
       "#jw-investment",
       [
         [".investment-section__intro h2", 0, "up"],
-        [".investment-grid", 160, "fade"],
+        [".ig-card", 150, "up"],
       ],
     ],
     [
@@ -38,8 +43,8 @@ function sectionAosSequence__init() {
       [
         [".products-nav", 0, "right"],
         [".products-panel__header", 100, "up"],
-        [".products-card", 180, "fade"],
-        [".products-scrollbar", 260, "fade"],
+        [".products-card", 180, "up"],
+        [".products-scrollbar", 450, "fade"],
       ],
     ],
     [
@@ -47,8 +52,8 @@ function sectionAosSequence__init() {
       [
         [".newsroom-eyebrow", 0, "up"],
         [".newsroom-intro h2 > span", 80, "up"],
-        [".newsroom-all", 220, "fade"],
-        [".news-card", 180, "fade"],
+        [".newsroom-all", 240, "fade"],
+        [".news-card", 310, "up"],
       ],
     ],
     [
@@ -56,7 +61,7 @@ function sectionAosSequence__init() {
       [
         [".contact-card", 0, "fade"],
         [".contact-copy > *", 100, "up"],
-        [".contact-center > *", 160, "up"],
+        [".contact-center > *", 240, "up"],
       ],
     ],
     [
@@ -66,6 +71,7 @@ function sectionAosSequence__init() {
         [".site-footer__middle", 100, "up"],
         [".site-footer__bottom", 180, "up"],
       ],
+      () => main.getBoundingClientRect().bottom,
     ],
   ];
   function animate(group, targets, show) {
@@ -77,6 +83,7 @@ function sectionAosSequence__init() {
           style = getComputedStyle(element);
         const opacity = Number(style.opacity),
           translated = style.translate === "none" ? "0 0" : style.translate;
+        const startsHidden = show && opacity < 0.01;
         old?.cancel();
         element.__jwRevealAnimation = null;
         const direction =
@@ -86,27 +93,24 @@ function sectionAosSequence__init() {
             : element.dataset.jwReveal;
         const offset =
           direction === "right"
-            ? "-64px 0"
+            ? "-26px 0"
             : direction === "up"
-              ? "0 34px"
+              ? "0 18px"
               : "0 0";
         const fromTranslate = old
           ? translated
-          : show && opacity < 0.01
+          : startsHidden
             ? offset
             : "0 0";
         const animation = element.animate(
           [
             { opacity, translate: fromTranslate },
-            {
-              opacity: show ? 1 : 0,
-              translate: !show && direction === "right" ? "-64px 0" : "0 0",
-            },
+            { opacity: show ? 1 : 0, translate: show ? "0 0" : offset },
           ],
           {
-            duration: show ? 800 : 450,
-            delay: show ? Number(element.dataset.revealDelay) : 0,
-            easing: "cubic-bezier(.22,1,.36,1)",
+            duration: show ? 1120 : 520,
+            delay: startsHidden ? Number(element.dataset.revealDelay) : 0,
+            easing: "cubic-bezier(.3,.15,.3,1)",
             fill: "both",
           },
         );
@@ -136,7 +140,7 @@ function sectionAosSequence__init() {
             ? "fade"
             : direction;
         element.dataset.revealDelay = String(
-          delay + Math.min(index, 8) * (direction === "up" ? 90 : 55),
+          delay + Math.min(index, 8) * 75,
         );
         group.targets.add(element);
         added.push(element);
@@ -146,74 +150,66 @@ function sectionAosSequence__init() {
       if (!element.isConnected) group.targets.delete(element);
     if (group.active && added.length) animate(group, added, true);
   }
-  function observe(group) {
-    group.observer?.disconnect();
-    const height = group.section.getBoundingClientRect().height;
-    const threshold =
-      (0.4 * Math.min(height, innerHeight)) / Math.max(1, height);
-    group.observer = new IntersectionObserver(
-      ([entry]) => {
-        const coverage =
-          entry.intersectionRect.height /
-          Math.max(
-            1,
-            Math.min(
-              entry.boundingClientRect.height,
-              entry.rootBounds?.height || innerHeight,
-            ),
-          );
-        group.section.dataset.revealCoverage = coverage.toFixed(4);
-        // Contact stays revealed below its section, including the footer return.
-        // Re-arm its entrance only after leaving toward the preceding section.
-        const entered =
-          coverage >= 0.4 - 0.0001 ||
-          (group.section.id === "jw-contact" &&
-            entry.boundingClientRect.top <= 0);
-        if (entered === group.active) return;
-        group.active = entered;
-        group.generation++;
-        animate(group, [...group.targets], entered);
-      },
-      { threshold: [0, threshold] },
-    );
-    group.observer.observe(group.section);
+  function updateVisibility() {
+    frame = 0;
+    groups.forEach((group) => {
+      const { height, top, bottom } = group.section.getBoundingClientRect();
+      // The hero and Contact can still cover the sections behind them.
+      const coverBottom = group.getCoverBottom?.() ?? 0;
+      const visibleHeight =
+        Math.min(innerHeight, bottom) - Math.max(0, top, coverBottom);
+      const coverage =
+        Math.max(0, visibleHeight) / Math.max(1, Math.min(height, innerHeight));
+      const coverageValue = coverage.toFixed(4);
+      if (group.section.dataset.revealCoverage !== coverageValue)
+        group.section.dataset.revealCoverage = coverageValue;
+
+      // Hold the visible state through small reversals and while Contact uncovers the footer.
+      const active = group.active
+        ? coverage > exitCoverage || (group.section.id === "jw-contact" && top <= 0)
+        : coverage >= enterCoverage;
+      if (active === group.active) return;
+      group.active = active;
+      group.generation++;
+      animate(group, [...group.targets], active);
+      group.section.dispatchEvent(new Event("jw:section-reveal"));
+    });
   }
-  definitions.forEach(([selector, rules]) => {
+  function requestUpdate() {
+    if (!frame) frame = requestAnimationFrame(updateVisibility);
+  }
+  function updateSectionWidths() {
+    const width = innerWidth < 375 ? 375 : document.documentElement.clientWidth;
+    groups.forEach(({ section }) => {
+      section.style.setProperty("--jw-section-width", `${width}px`);
+    });
+    requestUpdate();
+  }
+  const resizeObserver = new ResizeObserver(requestUpdate);
+  definitions.forEach(([selector, rules, getCoverBottom]) => {
     const section = document.querySelector(selector);
     if (!section) return;
     const group = {
       section,
       rules,
+      getCoverBottom,
       targets: new Set(),
       active: false,
       generation: 0,
     };
-    section.style.setProperty(
-      "--jw-section-width",
-      `${innerWidth < 375 ? 375 : document.documentElement.clientWidth}px`,
-    );
+    section.dataset.revealState = "idle";
     groups.push(group);
     register(group);
-    observe(group);
-    new ResizeObserver(() => observe(group)).observe(section);
+    resizeObserver.observe(section);
     if (selector === "#jw-products")
       new MutationObserver(() => register(group)).observe(
         section.querySelector(".swiper-wrapper"),
         { childList: true },
       );
   });
-  addEventListener(
-    "resize",
-    () =>
-      groups.forEach((group) => {
-        group.section.style.setProperty(
-          "--jw-section-width",
-          `${innerWidth < 375 ? 375 : document.documentElement.clientWidth}px`,
-        );
-        observe(group);
-      }),
-    { passive: true },
-  );
+  addEventListener("scroll", requestUpdate, { passive: true });
+  addEventListener("resize", updateSectionWidths, { passive: true });
+  updateSectionWidths();
   AOS.init({ easing: "ease-out-cubic", once: true });
 }
 
@@ -358,7 +354,7 @@ function loadingPage__init() {
   let geometry;
   let lastScrollY = 0;
   let lastProgress = -1;
-  let passedResearch = false;
+  let visibleHeroBottom = 0;
   const researchSection = document.querySelector("#jw-rd");
 
   const preventScroll = (event) => event.preventDefault();
@@ -468,7 +464,6 @@ function loadingPage__init() {
   }
 
   function update() {
-    frame = 0;
     if (!geometry) return;
     const scrollY = window.scrollY;
     const progress = clamp(
@@ -486,14 +481,16 @@ function loadingPage__init() {
       borderRadius: radius,
       "--hero-film-alpha": progress,
     });
-    // The journey reserves one extra viewport so sticky stays fixed during the cover.
+    // Retract the hero's mask from the bottom while both surfaces stay in place.
     const cover = clamp(
       (scrollY - geometry.scrollStart - geometry.distance) / geometry.height,
     );
-    gsap.set(stage, {
-      y: -geometry.height * 0.12 * cover,
-      filter: cover > 0 ? `blur(${(cover * 32 * 0.33).toFixed(3)}px)` : "none",
-    });
+    stage.style.clipPath = cover > 0 ? `inset(0 0 ${cover * 100}%)` : "";
+    if (researchSection)
+      researchSection.style.translate = `0 ${-geometry.height * (1 - cover)}px`;
+    const videoLift = geometry.height * 0.12 * cover;
+    hero.style.translate = cover > 0 ? `0 ${-videoLift}px` : "";
+    hero.style.filter = cover > 0 ? `blur(${10.56 * cover}px)` : "";
     body.dataset.heroCover = cover.toFixed(4);
     const travel = progress * progress * (3 - 2 * progress);
     const scale = 1 - (1 - finalHeadingScale) * travel;
@@ -518,19 +515,19 @@ function loadingPage__init() {
     body.classList.toggle("intro-scrolled", progress > 0);
     const wasComplete = body.classList.contains("intro-complete");
     body.classList.toggle("intro-complete", progress >= 1);
-    const stageTop = stage.getBoundingClientRect().top;
-    const openingEnd = geometry.scrollStart + geometry.distance;
+    const stageBounds = stage.getBoundingClientRect();
+    visibleHeroBottom = stageBounds.bottom - geometry.height * cover;
     if (ready) {
+      // Clear the title and progress bar as the mask retracts across them.
+      const fade = clamp((cover - 0.1) / 0.4);
+      gsap.set([heading, whiteHeading], { opacity: 1 - fade * fade * (3 - 2 * fade) });
       header.classList.add("intro-tracking");
       header.classList.remove("peek");
       header.style.transform = "translate3d(0,0,0)";
     }
     headerSurface.update(
-      stageTop + heroTop,
-      Math.min(
-        stageTop + heroTop + geometry.height,
-        geometry.height * (1 - cover),
-      ),
+      stageBounds.top + heroTop - videoLift,
+      visibleHeroBottom,
     );
     lastScrollY = scrollY;
     lastProgress = progress;
@@ -538,7 +535,11 @@ function loadingPage__init() {
       window.dispatchEvent(new Event("jw:hero-expanded"));
   }
   function requestUpdate() {
-    if (!frame) frame = requestAnimationFrame(update);
+    if (!frame)
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
   }
   function finish() {
     loader.hidden = true;
@@ -750,6 +751,7 @@ function loadingPage__init() {
         finish();
       } else timeline.play(0);
     });
+  return { update, getVisibleBottom: () => visibleHeroBottom };
 }
 
 // Full-width dropdown background, directly under the header. -------------- //
@@ -1256,7 +1258,7 @@ function scrollLeins__init() {
 }
 
 // Lenis before the hero; one gesture per screen after its one-time hold. ---- //
-function postHeroScroll__init() {
+function postHeroScroll__init(updateIntro) {
   const journey = document.querySelector(".intro-journey");
   const stage = journey?.querySelector(".intro-stage");
   if (!journey || !stage || !pageLenis) return;
@@ -1308,15 +1310,12 @@ function postHeroScroll__init() {
   function measureStops() {
     const pageY = window.scrollY;
     const viewport = stage.clientHeight;
+    const journeyStart = journey.getBoundingClientRect().top + pageY;
     const maximum = Math.max(
       0,
       document.documentElement.scrollHeight - window.innerHeight,
     );
-    heroEnd =
-      journey.getBoundingClientRect().top +
-      pageY +
-      journey.offsetHeight -
-      2 * viewport;
+    heroEnd = journeyStart + journey.offsetHeight - 2 * viewport;
     const points = [heroEnd];
     endingStart = ending
       ? ending.getBoundingClientRect().top + pageY
@@ -1331,10 +1330,12 @@ function postHeroScroll__init() {
       )
         return;
       const rect = section.getBoundingClientRect();
-      // Footer reveal transforms its paint position; snap to its layout position.
+      // Research and the footer shift during their transitions. Use their layout positions.
       const start = section.matches("footer")
         ? section.offsetTop
-        : rect.top + pageY;
+        : section.id === "jw-rd"
+          ? journeyStart + section.offsetTop - journey.offsetTop
+          : rect.top + pageY;
       points.push(start);
       // Preserve access to every part of sections that are taller than a screen.
       const last =
@@ -1383,9 +1384,11 @@ function postHeroScroll__init() {
     pinUsed = true;
     body.dataset.heroPin = "used";
     gestureUsed = true;
+    touchUsed = true;
     setMode(firstArrival ? "hero-hold" : "snap");
     pageLenis.stop();
     window.scrollTo(0, heroEnd);
+    updateIntro();
     ScrollTrigger.update();
     if (firstArrival) {
       holdUntil = performance.now() + duration * 1000;
@@ -1402,6 +1405,15 @@ function postHeroScroll__init() {
   function watchArrival() {
     if (mode === "returning-top") return;
     const currentY = window.scrollY;
+    if (mode === "hero-hold") {
+      // Touch momentum can continue after the gesture that reached the hero.
+      if (Math.abs(currentY - heroEnd) > 0.5) {
+        lastInputAt = performance.now();
+        window.scrollTo(0, heroEnd);
+        updateIntro();
+      }
+      return;
+    }
     if (mode === "footer") {
       const upward = currentY < endingLastY;
       endingLastY = currentY;
@@ -1461,6 +1473,7 @@ function postHeroScroll__init() {
       ease: referenceEase,
       onUpdate() {
         window.scrollTo(0, position.y);
+        updateIntro();
         ScrollTrigger.update();
       },
       onComplete() {
@@ -1500,6 +1513,7 @@ function postHeroScroll__init() {
       ease: referenceEase,
       onUpdate() {
         window.scrollTo(0, position.y);
+        updateIntro();
         ScrollTrigger.update();
       },
       onComplete() {
@@ -2340,11 +2354,13 @@ function pipelineCta__init() {
 function pipelineCounters__init() {
   const metrics = document.querySelector(".pipeline-metrics");
   if (!metrics) return;
+  const section = metrics.closest("#jw-research-fields");
   const numbers = [...metrics.querySelectorAll("[data-count]")];
   const targets = numbers.map((number) => Number(number.dataset.count));
   const duration = 1400;
   let frame = 0;
   let visible = false;
+  let inViewport = false;
   function reset() {
     cancelAnimationFrame(frame);
     numbers.forEach((number) => {
@@ -2376,12 +2392,19 @@ function pipelineCounters__init() {
     frame = requestAnimationFrame(tick);
   }
   reset();
+  function update() {
+    const entering =
+      inViewport && ["entering", "visible"].includes(section.dataset.revealState);
+    if (entering === visible) return;
+    visible = entering;
+    if (entering) start();
+    else reset();
+  }
+  section.addEventListener("jw:section-reveal", update);
   const observer = new IntersectionObserver(
     (entries) => {
-      const entering = entries[0].isIntersecting;
-      if (entering && !visible) start();
-      if (!entering && visible) reset();
-      visible = entering;
+      inViewport = entries[0].isIntersecting;
+      update();
     },
     { threshold: 0 },
   );
@@ -2390,7 +2413,6 @@ function pipelineCounters__init() {
 
 // Functions Operate Key ------------------------------ //
 
-sectionAosSequence__init();
 menuboxDropdown__init();
 translateboxDropdown__init();
 navigationDrawer__init();
@@ -2399,8 +2421,10 @@ swiperCustom__init();
 bottomSelectboxDropUp__init();
 scrollTrigger__init();
 scrollLeins__init();
-loadingPage__init();
-postHeroScroll__init();
+const intro = loadingPage__init();
+footerReveal__init();
+sectionAosSequence__init(intro.getVisibleBottom);
+postHeroScroll__init(intro.update);
 marqueeSlide__init();
 searchBoxOptions__init();
 productFilters__init();
@@ -2591,8 +2615,6 @@ function footerReveal__init() {
   measure();
   paint();
 }
-footerReveal__init();
-
 const JW_PRODUCT_CATALOG = [
   {
     name: "전문의약품",

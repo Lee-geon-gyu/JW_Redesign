@@ -775,8 +775,10 @@ main > .sec-3 {
 .intro-stage {
   position: sticky;
   top: 0;
+  z-index: 7;
   height: 100svh;
   overflow: hidden;
+  will-change: clip-path;
 }
 
 .intro-hero {
@@ -1745,9 +1747,6 @@ body.intro-complete .hero-video-progress {
 .intro-journey {
   height: 340svh;
 }
-.intro-stage {
-  will-change: transform, filter;
-}
 
 /* All three header tools use the same icon and hit-area dimensions. */
 header > .hd-container > .side-box {
@@ -1792,7 +1791,7 @@ header > .hd-container > .side-box > .language-box > .translate-box-2 {
   width: 80px;
 }
 
-/* The next white section covers the stationary hero, then scrolls normally. */
+/* Research sits under the hero during the handoff, then scrolls normally. */
 main > .rnd-section {
   position: relative;
   z-index: 6;
